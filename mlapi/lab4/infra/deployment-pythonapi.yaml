@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: python-api-deployment
+  namespace: w255
+spec:
+  replicas: 3                              # Run 3 API pods
+  selector:
+    matchLabels:
+      app: lab3
+  template:
+    metadata:
+      labels:
+        app: lab3
+    spec:
+      # INIT CONTAINERS - Run before main app starts
+      initContainers:
+      - name: init-verify-redis-service-dns
+        image: busybox:1.36
+        command: ['sh', '-c']
+        args:
+        - |
+          until nslookup redis-service.w255.svc.cluster.local; do
+            echo "Waiting for Redis DNS...";
+            sleep 2;
+          done;
+          echo "Redis DNS is available"
+          
+      - name: init-verify-redis-ready
+        image: busybox:1.36
+        command: ['sh', '-c']
+        args:
+        - |
+          until nc -z redis-service 6379; do
+            echo "Waiting for Redis to be ready...";
+            sleep 2;
+          done;
+          echo "Redis is ready"
+      
+      # MAIN CONTAINER - Your FastAPI app
+      containers:
+      - name: lab3
+        image: lab3:latest
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8000
+        
+        # ENVIRONMENT VARIABLES
+        env:
+        - name: REDIS_HOST_URL
+          value: "redis-service"
+        - name: REDIS_HOST_PORT
+          value: "6379"
+        
+        # HEALTH PROBES
+        # Startup Probe: Check when pod first starts
+        # Allows up to 150 seconds for the application to start
+        startupProbe:              # Initial startup check
+          httpGet:
+            path: /lab/health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 5
+          failureThreshold: 30     
+        
+        # Readiness Probe: Check if container is ready to receive traffic
+        # If this fails, pod is removed from service endpoints
+        readinessProbe:           
+          httpGet:
+            path: /lab/health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          failureThreshold: 3
+        
+        # Liveness Probe: Check if the container is still healthy
+        # If this fails, container is restarted
+        livenessProbe:          
+          httpGet:
+            path: /lab/health
+            port: 8000
+          initialDelaySeconds: 15
+          periodSeconds: 20
+          failureThreshold: 3

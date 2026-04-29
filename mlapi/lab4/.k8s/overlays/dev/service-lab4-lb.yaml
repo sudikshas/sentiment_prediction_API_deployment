@@ -1,0 +1,11 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: lab-prediction-service
+  namespace: ssarvepalli
+  labels:
+    app: lab-prediction-service
+spec:
+  #type: ClusterIP
+  type: LoadBalancer
